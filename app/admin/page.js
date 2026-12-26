@@ -104,12 +104,13 @@ function Record({ v, lang: { t, why, lang }, bad, setOpen, close }) {
   useEffect(() => { box.current.showModal(); if (v.phone) api(`/api/visits?as=admin&phone=${v.phone}`).then(setPast, bad); }, []);
   const out = async () => { try { const r = await api(`/api/visits/${v.id}`, 'PATCH', { decision: 'out' }); setNow({ ...now, ...r }); } catch (x) { close(); bad(x); } };
   const block = async () => { try { setNow({ ...now, ...(await api('/api/blocked', 'POST', { phone: now.phone, blocked: !now.blocked })) }); } catch (x) { close(); bad(x); } };
-  const rows = [['flat', now.flat], ['residentOf', now.resident], ['purpose', why(now.purpose)], ...(now.phone ? [['phone', <a key="p" href={`tel:+91${now.phone}`}>{now.phone}</a>]] : []), ['asked', time(now.requested_at)], ['in', time(now.in_at)], ['out', now.in_at && !now.out_at ? t('stillIn') : time(now.out_at)], ...(now.by_pass ? [['passFor', t('yes')]] : []), ...(now.purpose === 'resident' ? [] : [['idCard', now.has_id ? <a key="i" href={`/api/visits/${now.id}/photo?of=id`} target="_blank" rel="noreferrer">{t('idView')}</a> : t(now.id_taken ? 'idGone' : 'idNone')]]), ...(now.in_at ? [['stayed', stay(now)]] : [])];
+  const rows = [['flat', now.flat], ['residentOf', now.resident], ['purpose', why(now.purpose)], ...(now.phone ? [['phone', <a key="p" href={`tel:+91${now.phone}`}>{now.phone}</a>]] : []), ['asked', time(now.requested_at)], ['in', time(now.in_at)], ['out', now.in_at && !now.out_at ? t('stillIn') : time(now.out_at)], ...(now.by_pass ? [['passFor', t('yes')]] : []), ...(now.purpose === 'resident' ? [] : [['idCard', now.has_id ? <a key="i" href={`/api/visits/${now.id}/photo?of=id`} target="_blank" rel="noreferrer">{t('idView')}</a> : t(now.id_taken ? 'idGone' : 'idNone')], ...(now.has_audio ? [] : [['voiceRec', t('noAudio')]])]), ...(now.in_at ? [['stayed', stay(now)]] : [])];
   return <dialog ref={box} onClose={close} onClick={(ev) => { if (ev.target === box.current) box.current.close(); }} aria-label={t('record')}><div tabIndex={-1} autoFocus>
     {now.has_photo && <img src={`/api/visits/${now.id}/photo`} alt="" />}
     <h2>{now.name}</h2><Tag v={now} t={t} />
     <p>{noteOf(now, now.flat, lang, why)}</p>
     <dl className="facts">{rows.map(([k, x]) => <div key={k}><dt>{t(k)}</dt><dd>{x}</dd></div>)}</dl>
+    {now.has_audio && <figure className="audio"><figcaption>{t('voiceRec')}</figcaption><audio controls preload="metadata" src={`/api/visits/${now.id}/photo?of=audio`} /></figure>}
     {now.has_id && <img className="card" src={`/api/visits/${now.id}/photo?of=id`} alt={t('idCard')} />}
     {now.blocked && <p className="error">{t('isBlocked')}</p>}
     {now.phone && <button className={now.blocked ? '' : 'danger'} onClick={block}>{t(now.blocked ? 'unblock' : 'block')}</button>}
@@ -138,6 +139,7 @@ function Settings({ lang: { t }, bad, openGate }) {
   return <div className="settings">
     <fieldset><legend>{t('entryRule')}</legend>{[['auto', 'ruleAuto'], ['ask', 'ruleAsk']].map(([k, label]) => <label key={k} className="check"><input type="radio" name="entry" checked={x.entry === k} onChange={() => change('PATCH', { entry: k })} />{t(label)}</label>)}</fieldset>
     <fieldset><legend>{t('idRuleT')}</legend>{[['must', 'idMust'], ['off', 'idOff']].map(([k, label]) => <label key={k} className="check"><input type="radio" name="idCard" checked={x.idCard === k} onChange={() => change('PATCH', { idCard: k })} />{t(label)}</label>)}<p className="note">{t('idKeep')}</p></fieldset>
+    <fieldset><legend>{t('voiceRec')}</legend>{[['on', 'voiceOn'], ['off', 'voiceOff']].map(([k, label]) => <label key={k} className="check"><input type="radio" name="voice" checked={x.voice === k} onChange={() => change('PATCH', { voice: k })} />{t(label)}</label>)}<p className="note">{t('voiceKeep')}</p></fieldset>
     <label className="hours">{t('longRule')}<select value={x.stayHours} onChange={(ev) => change('PATCH', { stayHours: Number(ev.target.value) })}>{[4, 8, 12, 24].map((n) => <option key={n} value={n}>{n} {t('hours')}</option>)}</select></label>
     <section><h2>{t('gatePin')}</h2><p><strong className="code">{x.gatePin}</strong></p><p className="note">{t('gateNote')}</p>{!x.gatePinFixed && <button onClick={() => change('POST')}>{t('newGate')}</button>}</section>
     <section><h2>{t('alertsT')}</h2>{perm === 'default' ? <button onClick={async () => setPerm(await Notification.requestPermission())}>{t('alerts')}</button> : <p className="note">{t(perm === 'granted' ? 'alertsOn' : 'alertsOff')}</p>}</section>

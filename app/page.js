@@ -41,8 +41,8 @@ export default function Gate() {
   }, [view]);
 
   // Whether an ID card is needed, checked again before each visitor.
-  const [idCard, setIdCard] = useState('must');
-  useEffect(() => { if (s.me && view === 'home') api('/api/gate').then((r) => setIdCard(r.idCard), () => {}); }, [s.me, view]);
+  const [idCard, setIdCard] = useState('must'), [voice, setVoice] = useState('on');
+  useEffect(() => { if (s.me && view === 'home') api('/api/gate').then((r) => { setIdCard(r.idCard); setVoice(r.voice); }, () => {}); }, [s.me, view]);
 
   useFresh(view === 'home');
 
@@ -68,7 +68,7 @@ export default function Gate() {
     <Ways t={t} go={setView} /></main>;
   return <main className="narrow">
     <div className="bar"><button className="link" onClick={home}>{t('back')}</button>{Toggle}</div>
-    {view === 'in' ? <InForm t={t} e={e} lang={lang.lang} first={shot} pass={pass} idCard={idCard} onIdle={home} onNoFlat={() => setView('noflat')} onSent={(r) => { setVisit(r.id); setSlip(r); setView(r.status === 'pending' ? 'waiting' : r.status); }} /> : <OutForm t={t} e={e} lang={lang.lang} onOwner={() => setView('residentOut')} onDone={(r) => { setSlip(r); setView('bye'); }} />}
+    {view === 'in' ? <InForm t={t} e={e} lang={lang.lang} first={shot} pass={pass} voice={voice} idCard={idCard} onIdle={home} onNoFlat={() => setView('noflat')} onSent={(r) => { setVisit(r.id); setSlip(r); setView(r.status === 'pending' ? 'waiting' : r.status); }} /> : <OutForm t={t} e={e} lang={lang.lang} onOwner={() => setView('residentOut')} onDone={(r) => { setSlip(r); setView('bye'); }} />}
   </main>;
 }
 
@@ -185,11 +185,12 @@ function Hello({ t, lang, photo, go, home }) {
     <Ways t={t} go={go} /></main>;
 }
 
-function InForm({ t, e, lang, first, pass, idCard, onSent, onIdle, onNoFlat }) {
+function InForm({ t, e, lang, first, pass, voice, idCard, onSent, onIdle, onNoFlat }) {
   const [flats, setFlats] = useState(null), [photo, setPhoto] = useState(first), [card, setCard] = useState(null);
   const after = idCard === 'off' ? 2 : 'id', [step, setStep] = useState(first ? after : 1);
   const [v, setV] = useState({ flatId: pass ? String(pass.flatId) : '', name: pass?.name ?? '', phone: '', purpose: pass ? 'guest' : '', reason: '' });
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [asking, setAsking] = useState(null), [heard, setHeard] = useState(''), [note, setNote] = useState('');
+  const audio = useRef(undefined), failed = useRef(false);
   const run = useRef(null), [left, setLeft] = useState(0);
   const now = useRef(v); now.current = v;
   const put = (x) => setV((old) => ({ ...old, ...x }));
@@ -207,7 +208,7 @@ function InForm({ t, e, lang, first, pass, idCard, onSent, onIdle, onNoFlat }) {
   }, [v, step]);
 
   useEffect(() => { api('/api/flats').then(setFlats, (x) => setError(e(x.message))); return () => { run.current?.abort(); hush(); }; }, []);
-  useEffect(() => { if (step === 2 && flats) talk(); }, [step, !!flats]);
+  useEffect(() => { if (step === 2 && flats && !failed.current) talk(); }, [step, !!flats]);
   // Nobody answering or typing: make room for the next visitor.
   useEffect(() => { const id = setTimeout(onIdle, 90000); return () => clearTimeout(id); }, [v, heard, step]);
 
@@ -271,9 +272,18 @@ function InForm({ t, e, lang, first, pass, idCard, onSent, onIdle, onNoFlat }) {
 
   const form = useRef(null);
   const submit = async (ev) => {
-    ev.preventDefault(); if (busy) return; quiet(); wait(); setError(''); setBusy(true);
-    try { const r = await api('/api/visits', 'POST', { flatId: v.flatId, name: v.name, phone: v.phone, purpose: v.purpose === 'other' ? v.reason : v.purpose, photo, idPhoto: card, pass: pass?.code }); onSent({ ...r, line: `${v.name.trim()}, ${t('flat')} ${flats.find((f) => String(f.id) === v.flatId)?.number}` }); } catch (x) { setError(e(x.message)); setBusy(false); }
+    ev.preventDefault(); if (busy) return; quiet(); wait(); setError('');
+    // Last of all, a few seconds of the visitor's own voice. Then it saves.
+    if (voice === 'on' && audio.current === undefined) return setStep('voice');
+    save();
   };
+  const save = async () => {
+    setBusy(true);
+    try { const r = await api('/api/visits', 'POST', { flatId: v.flatId, name: v.name, phone: v.phone, purpose: v.purpose === 'other' ? v.reason : v.purpose, photo, idPhoto: card, pass: pass?.code, audio: audio.current }); onSent({ ...r, line: `${v.name.trim()}, ${t('flat')} ${flats.find((f) => String(f.id) === v.flatId)?.number}` }); } catch (x) { failed.current = true; setError(e(x.message)); setBusy(false); setStep(2); }
+  };
+  if (step === 'voice') return <section className="step"><Steps t={t} at={3} id={idCard !== 'off'} />
+    <VoiceNote t={t} lang={lang} onDone={(a) => { audio.current = a; save(); }} />
+  </section>;
   if (step === 1) return <section className="step"><Steps t={t} at={1} id={idCard !== 'off'} />
     <h1>{t('photoFirst')}</h1>
     <Camera t={t} lang={lang} onPhoto={(p) => { setPhoto(p); setStep(card ? 2 : after); }} onSkip={() => setStep(card ? 2 : after)} />
@@ -453,6 +463,41 @@ function CardCamera({ t, lang, onPhoto }) {
       {state === 'on' && <i style={{ left: pc(g.x, size[0]), top: pc(g.y, size[1]), width: pc(g.w, size[0]), height: pc(g.h, size[1]) }} />}</div>
     <p className="hint" role="status">{t(state === 'on' ? `c_${hint}` : 'camWait')}</p>
     <button type="button" className="shoot" disabled={state !== 'on'} onClick={snap}>{t('takeId')}</button></div>;
+}
+
+// Records 5 seconds of the visitor's voice, with a bar that moves as they speak.
+function VoiceNote({ t, lang, onDone }) {
+  const [on, setOn] = useState(false), [level, setLevel] = useState(0);
+  useEffect(() => {
+    let gone = false, stream, ctx, timer;
+    const end = () => { gone = true; clearInterval(timer); stream?.getTracks().forEach((x) => x.stop()); ctx?.close().catch(() => {}); hush(); };
+    const finish = (a) => { if (!gone) { end(); onDone(a); } };
+    (async () => {
+      await say(t('sayVoice'), lang);
+      if (gone) return;
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (gone) return end();
+      const type = ['audio/webm', 'audio/mp4', 'audio/ogg'].find((x) => MediaRecorder.isTypeSupported(x));
+      const rec = new MediaRecorder(stream, { mimeType: type, audioBitsPerSecond: 32000 }), parts = [];
+      rec.ondataavailable = (ev) => parts.push(ev.data);
+      rec.onerror = () => finish(null);
+      rec.onstop = () => {
+        const r = new FileReader();
+        r.onload = () => finish(r.result); r.onerror = () => finish(null);
+        r.readAsDataURL(new Blob(parts, { type }));
+      };
+      ctx = new AudioContext();
+      const look = ctx.createAnalyser(), data = new Uint8Array(look.fftSize = 512);
+      ctx.createMediaStreamSource(stream).connect(look);
+      timer = setInterval(() => { look.getByteTimeDomainData(data); setLevel(Math.min(1, Math.max(...data.map((x) => Math.abs(x - 128))) / 50)); }, 80);
+      rec.start(); setOn(true);
+      setTimeout(() => { if (!gone) rec.stop(); }, 5000);
+    })().catch(() => finish(null)); // No microphone: the entry is saved without a recording.
+    return end;
+  }, []);
+  return <><h1>{t('voiceT')}</h1><p className="note">{t('voiceTip')}</p>
+    <div className={`wave${on ? ' on' : ''}`} aria-hidden="true">{[.35, .6, .85, 1, .8, .95, .7, .5, .3].map((k, i) => <i key={i} style={{ height: `${8 + 92 * k * level}%` }} />)}</div>
+    <p className="hint" role="status">{t(on ? 'recording' : 'sayVoice')}</p></>;
 }
 
 // Shrinks any picture (camera frame or photo file) to a small JPEG.

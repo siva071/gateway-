@@ -13,6 +13,7 @@ The app opens in English. The button at the top right switches to Telugu.
 ## Different from GateBook
 
 - ID card photo of every visitor, taken by itself.
+- Voice recording: 5 seconds of the visitor saying their name and reason, played back in `/admin`. It can be turned off in Settings and is deleted after 30 days. If the microphone does not work, the entry is saved without it.
 - Guest passes: a resident makes a 6-digit code on `/owner` and sends it to a guest. The guest says or taps it at the gate and is let in without waiting, even when approval is required. It works once, until the chosen day. Photo, ID card and phone number are still taken.
 - Long-stay warning: `/admin` points out visitors inside for more than 8 hours. The number of hours is under Settings.
 - Reports in `/admin`: visitors per day, arrival times, reasons and busiest flats for the last 7 or 30 days.
