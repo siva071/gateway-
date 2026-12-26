@@ -1,0 +1,8 @@
+{
+  "name": "Gateway",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "forwardPorts": [3000],
+  "portsAttributes": { "3000": { "label": "Gateway", "onAutoForward": "openBrowser" } },
+  "postCreateCommand": "npm ci && npm run setup && npm run build",
+  "postAttachCommand": "grep -E '^(ADMIN_PASSWORD|GATE_PIN)=' .env.local; npm start"
+}
